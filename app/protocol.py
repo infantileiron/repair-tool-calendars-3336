@@ -65,6 +65,12 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/signoff/verify":
+        return service.signoff_verify(actor, payload)
+    if path == "/v1/signoff/concurrency":
+        return service.signoff_concurrency(actor, payload)
+    if path == "/v1/signoff/sign":
+        return service.signoff_sign(actor, payload, key)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

@@ -7,12 +7,14 @@ from app.jsoncodec import integer, object_value
 import platform
 from app.mutations import operate
 from app.search import live_search
+from app.signoff import SignoffService, concurrent_verification_check
 
 
 class CatalogService:
     def __init__(self, database):
         self.store = Store(database)
         self.store.initialize()
+        self.signoff = SignoffService(database)
 
     def seed(self):
         with self.store.transaction(write=True) as db:
@@ -70,6 +72,33 @@ class CatalogService:
         actor.require("audit")
         with self.store.transaction() as db:
             return observability.measurements(db, generation)
+
+    def signoff_verify(self, actor, payload):
+        actor.require("search")
+        body = object_value(payload or {}, "signoff request")
+        vocab = body.get("vocab", "new")
+        if vocab not in ("old", "new"):
+            raise BusinessError("vocab must be 'old' or 'new'")
+        return self.signoff.verify(actor=actor, vocab_key=vocab)
+
+    def signoff_concurrency(self, actor, payload):
+        actor.require("search")
+        body = object_value(payload or {}, "signoff concurrency request")
+        workers = body.get("workers", 8)
+        limit = body.get("limit_seconds", 0.15)
+        if type(workers) is not int or not 1 <= workers <= 32:
+            raise BusinessError("workers must be an integer from 1 through 32")
+        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0.01 <= limit <= 5:
+            raise BusinessError("limit_seconds must be a number between 0.01 and 5")
+        return concurrent_verification_check(workers=workers, limit_seconds=float(limit))
+
+    def signoff_sign(self, actor, payload, key):
+        actor.require("publish")
+        body = object_value(payload, "signoff request")
+        report = body.get("report")
+        if report is None:
+            report = self.signoff.verify(actor=actor, vocab_key=body.get("vocab", "new"))
+        return self.signoff.sign(actor, report, key)
 
     def add_feedback(self, actor, payload):
         actor.require("feedback")

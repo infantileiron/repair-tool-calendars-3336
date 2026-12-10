@@ -17,6 +17,9 @@
 | POST | /v1/publish | revision、expected_generation、可选校验字段 |
 | POST | /v1/rollback | expected_generation、target_generation |
 | POST | /v1/operate | command、payload、expected_generation |
+| POST | /v1/signoff/verify | 夜班 96 张留样验单；`{"vocab":"new"|"old"}`，返回修正后的处置报告与验单号（viewer 及以上可调用） |
+| POST | /v1/signoff/concurrency | `{"workers":8,"limit_seconds":0.15}`，8 路并发核验的等待时延自检 |
+| POST | /v1/signoff/sign | `{"report": <验单报告>}` 或 `{"vocab":"new"}`；需 publisher 与 `Idempotency-Key`，验单绑定的现行词表已被更换时返回 409，同键重试读回同一回执 |
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 

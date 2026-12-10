@@ -33,6 +33,31 @@ python3 -m unittest
 - 09:20 收到东渠站台架收紧，更新经确认的维修分钟。
 - 09:30 验证派修候选和等待原因。
 
+## 夜班报修词表签验（96 张留样）
+
+夜班班长签今晚用词表前，用固定 96 张留样复核：24 张 `air leak`+`intermittent` 双故障（签字期望回访澄清）、
+48 张 `unlisted sound` 生词（词务员辨词）、24 张 `puff`（师傅确认进气口漏气，直派东渠 `SV-21`）。
+旧验单只比首个派站 id、把所有无站结果压成 `None`（旧存根只记「没派站」），会把误送辨词队列的
+24 张双故障单也算通过，得到虚假的 96/96。`app.signoff` 改为比对**完整处置动作与去向**，并复用真实
+词项推理与授权路由：
+
+```sh
+python3 -m app --db data/night.sqlite3 signoff verify --vocab new \
+  --out reports/night-signoff-report.json --markdown reports/night-signoff-report.md
+python3 -m app --db data/night.sqlite3 signoff concurrency --workers 8 --limit 0.15
+python3 -m app --db data/night.sqlite3 --actor night-shift-lead --role publisher \
+  signoff sign --key night-vocab-sign-20261210 --report reports/night-signoff-report.json \
+  --receipt-out reports/night-signoff-receipt.json
+# 回执丢失后用同一 --key 重试，读回同一回执，同一张签单只生效一次。
+```
+
+修正后的口径（`tests/test_signoff.py` 锁定）：新词表实际判对 **72/96**（48 生词交词务员 +
+24 puff 直派东渠），24 张双故障全被误送辨词队列；puff 直派东渠 **24/24**。一名熟手交班前可从
+错分单挽回 12 张（`LY-DU-01..12` 走回访），余 **12 张**（`LY-DU-13..24`）移交早班；报告建议
+**有条件启用新词表**。验单绑定核验时的现行词表校验和，签字时若另一班长已换表，`sign` 返回 409
+（旧验单不能签发，线上保留刚换版本）；8 路并发核验每人等待上限 0.15 秒。HTTP 对应
+`POST /v1/signoff/verify`、`POST /v1/signoff/concurrency`、`POST /v1/signoff/sign`。
+
 ## HTTP 服务
 
 通过环境变量传入三枚不同、长度至少 24 位的 ASCII 令牌。

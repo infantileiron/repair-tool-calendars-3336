@@ -26,6 +26,49 @@ def stop_server(_signum, _frame):
     raise KeyboardInterrupt
 
 
+def handle_signoff(args, actor):
+    from app.signoff import (
+        VOCABULARIES,
+        SignoffService,
+        concurrent_verification_check,
+        render_markdown,
+        verify_batch,
+    )
+
+    service = SignoffService(args.db)
+    action = args.signoff_action
+    if action == "concurrency":
+        check = concurrent_verification_check(workers=args.workers,
+                                             limit_seconds=args.limit)
+        if not check["all_within_limit"] or not check["all_reports_identical"]:
+            raise BusinessError("并发核验未满足 0.15 秒等待时限或验单结果不一致")
+        return check
+    if action == "verify":
+        if args.samples:
+            payload = input_file(args.samples)
+            samples = payload["samples"] if isinstance(payload, dict) and "samples" in payload else payload
+            current = service.current()
+            baseline = {"key": current["vocab_key"], "name": "现行词表",
+                        "version": current["version"], "checksum": current["checksum"]}
+            report = verify_batch(samples=samples, vocabulary=VOCABULARIES[args.vocab],
+                                  baseline=baseline)
+        else:
+            report = service.verify(actor=actor, vocab_key=args.vocab)
+        if args.out:
+            Path(args.out).write_text(dump(report) + "\n", encoding="utf-8")
+        if args.markdown:
+            Path(args.markdown).write_text(render_markdown(report), encoding="utf-8")
+        return report
+    if action == "sign":
+        report = input_file(args.report) if args.report else service.verify(
+            actor=actor, vocab_key=args.vocab)
+        receipt = service.sign(actor, report, args.key)
+        if args.receipt_out:
+            Path(args.receipt_out).write_text(dump(receipt) + "\n", encoding="utf-8")
+        return receipt
+    raise BusinessError(f"Unknown signoff action: {action}")
+
+
 def command_handler(args, service, actor):
     command = args.command
     if command == "serve":
@@ -51,6 +94,8 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "signoff":
+        return handle_signoff(args, actor)
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)
